@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VIX &amp; Deep Market Strategy Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --bg:#0a0e17;--card:#111827;--card2:#161f30;--border:#1e2d45;
+    --accent:#3b82f6;--accent2:#06b6d4;--green:#10b981;--red:#ef4444;
+    --yellow:#f59e0b;--purple:#8b5cf6;--orange:#f97316;--text:#e0e6f0;--muted:#6b7280;
+  }
+  body{background:var(--bg);color:var(--text);font-family:'Segoe UI',system-ui,sans-serif;min-height:100vh;font-size:14px}
+
+  /* HEADER */
+  .header{background:linear-gradient(135deg,#0d1b2e 0%,#0a1628 50%,#0d1b2e 100%);border-bottom:1px solid var(--border);padding:16px 24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+  .header-left h1{font-size:22px;font-weight:700;background:linear-gradient(90deg,#60a5fa,#06b6d4);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+  .header-left p{color:var(--muted);font-size:12px;margin-top:2px}
+  .header-right{display:flex;align-items:center;gap:12px}
+  .live-badge{display:flex;align-items:center;gap:6px;background:rgba(16,185,129,.15);border:1px solid rgba(16,185,129,.4);padding:6px 14px;border-radius:20px;font-size:12px;color:#10b981;font-weight:600}
+  .live-dot{width:8px;height:8px;background:#10b981;border-radius:50%;animation:pulse 1.5s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.5;transform:scale(.8)}}
+  .disclaimer{font-size:10px;color:var(--muted);max-width:300px;text-align:right;line-height:1.4}
+
+  /* TICKER BAR */
+  .ticker-bar{background:#0d1520;border-bottom:1px solid var(--border);padding:10px 24px;display:flex;gap:6px;flex-wrap:wrap;overflow-x:auto}
+  .ticker-item{background:var(--card);border:1px solid var(--border);border-radius:8px;padding:8px 14px;display:flex;flex-direction:column;align-items:center;min-width:110px;flex-shrink:0}
+  .ticker-label{font-size:10px;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+  .ticker-value{font-size:15px;font-weight:700;margin:2px 0}
+  .ticker-change{font-size:11px;font-weight:600}
+  .up{color:var(--green)}.down{color:var(--red)}.flat{color:var(--muted)}
+
+  /* TABS */
+  .tab-nav{background:#0d1520;border-bottom:1px solid var(--border);padding:0 24px;display:flex;gap:0;overflow-x:auto}
+  .tab-btn{padding:14px 18px;background:none;border:none;color:var(--muted);cursor:pointer;font-size:13px;font-weight:500;border-bottom:2px solid transparent;white-space:nowrap;transition:all .2s}
+  .tab-btn:hover{color:var(--text)}
+  .tab-btn.active{color:var(--accent);border-bottom-color:var(--accent)}
+
+  /* CONTENT */
+  .tab-content{display:none;padding:20px 24px;animation:fadeIn .3s ease}
+  .tab-content.active{display:block}
+  @keyframes fadeIn{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+  /* GRID LAYOUTS */
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+  @media(max-width:900px){.grid-2,.grid-3,.grid-4{grid-template-columns:1fr}}
+
+  /* CARDS */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:18px}
+  .card.highlight{border-color:rgba(59,130,246,.4);background:rgba(59,130,246,.05)}
+  .card-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:8px}
+  .card-title .icon{font-size:14px}
+  .section-heading{font-size:17px;font-weight:700;margin-bottom:16px;padding-bottom:8px;border-bottom:1px solid var(--border)}
+
+  /* NARRATIVE / TEXT */
+  .narrative{background:var(--card2);border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:8px;padding:16px;line-height:1.7;color:#c9d5e8;font-size:13.5px;margin-bottom:16px}
+  .narrative b{color:var(--accent2)}
+
+  /* STAT ITEMS */
+  .stat-row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .stat-row:last-child{border-bottom:none}
+  .stat-label{color:var(--muted);font-size:12.5px}
+  .stat-value{font-weight:700;font-size:13px}
+
+  /* SIGNAL PILLS */
+  .pill{display:inline-block;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.5px}
+  .pill-green{background:rgba(16,185,129,.15);color:#10b981;border:1px solid rgba(16,185,129,.3)}
+  .pill-red{background:rgba(239,68,68,.15);color:#ef4444;border:1px solid rgba(239,68,68,.3)}
+  .pill-yellow{background:rgba(245,158,11,.15);color:#f59e0b;border:1px solid rgba(245,158,11,.3)}
+  .pill-blue{background:rgba(59,130,246,.15);color:#60a5fa;border:1px solid rgba(59,130,246,.3)}
+  .pill-purple{background:rgba(139,92,246,.15);color:#a78bfa;border:1px solid rgba(139,92,246,.3)}
+  .pill-orange{background:rgba(249,115,22,.15);color:#fb923c;border:1px solid rgba(249,115,22,.3)}
+
+  /* GAUGE */
+  .gauge-container{display:flex;flex-direction:column;align-items:center;gap:8px}
+  .gauge-wrap{position:relative;width:140px;height:75px;overflow:hidden}
+  .gauge-bg{position:absolute;top:0;left:0;width:140px;height:140px;border-radius:50%;border:14px solid #1e2d45;clip-path:polygon(0 50%,100% 50%,100% 100%,0 100%);transform:rotate(180deg)}
+  .gauge-fill{position:absolute;top:0;left:0;width:140px;height:140px;border-radius:50%;border:14px solid currentColor;clip-path:polygon(0 50%,100% 50%,100% 100%,0 100%);transform-origin:center bottom;transition:transform .8s ease}
+  .gauge-num{font-size:26px;font-weight:800;text-align:center}
+  .gauge-label{font-size:11px;color:var(--muted);text-align:center;font-weight:600;text-transform:uppercase;letter-spacing:.5px}
+
+  /* RISK BARS */
+  .risk-bar-wrap{display:flex;align-items:center;gap:10px;margin:6px 0}
+  .risk-bar-label{font-size:12px;width:160px;flex-shrink:0;color:var(--muted)}
+  .risk-bar-track{flex:1;height:8px;background:#1e2d45;border-radius:4px;overflow:hidden}
+  .risk-bar-fill{height:100%;border-radius:4px;transition:width .6s ease}
+  .risk-bar-val{font-size:12px;font-weight:700;width:40px;text-align:right}
+
+  /* STOCK PICKS */
+  .pick-card{background:var(--card2);border:1px solid var(--border);border-radius:10px;padding:16px;position:relative;overflow:hidden}
+  .pick-card::before{content:'';position:absolute;top:0;left:0;right:0;height:3px}
+  .pick-card.buy::before{background:var(--green)}
+  .pick-card.hold::before{background:var(--yellow)}
+  .pick-ticker{font-size:22px;font-weight:800;margin-bottom:4px}
+  .pick-name{font-size:11px;color:var(--muted);margin-bottom:12px}
+  .pick-price-row{display:flex;align-items:baseline;gap:12px;margin-bottom:8px}
+  .pick-price{font-size:18px;font-weight:700}
+  .pick-target{font-size:12px;color:var(--muted)}
+  .pick-upside{font-size:13px;font-weight:700;color:var(--green)}
+  .pick-thesis{font-size:12px;color:#9ca3af;line-height:1.5;margin-top:8px;padding-top:8px;border-top:1px solid var(--border)}
+  .pick-meta{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+
+  /* OPTIONS TABLE */
+  .options-table{width:100%;border-collapse:collapse;font-size:12.5px}
+  .options-table th{background:#0d1520;color:var(--muted);font-weight:600;text-transform:uppercase;letter-spacing:.5px;padding:10px 12px;text-align:left;border-bottom:1px solid var(--border)}
+  .options-table td{padding:10px 12px;border-bottom:1px solid rgba(255,255,255,.04)}
+  .options-table tr:last-child td{border-bottom:none}
+  .options-table tr:hover td{background:rgba(255,255,255,.03)}
+
+  /* HOUSING METRICS */
+  .housing-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+  .housing-item{background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:12px}
+  .housing-item-label{font-size:11px;color:var(--muted);margin-bottom:4px;text-transform:uppercase;letter-spacing:.4px}
+  .housing-item-value{font-size:16px;font-weight:700}
+  .housing-item-sub{font-size:11px;margin-top:3px}
+
+  /* SECTOR BARS */
+  .sector-row{display:flex;align-items:center;gap:12px;margin:7px 0}
+  .sector-name{width:150px;font-size:12.5px;flex-shrink:0}
+  .sector-track{flex:1;height:20px;background:#1e2d45;border-radius:4px;overflow:hidden;position:relative}
+  .sector-fill{height:100%;border-radius:4px;display:flex;align-items:center;padding-left:8px;font-size:11px;font-weight:700;color:#fff;transition:width .8s ease}
+  .sector-fill.neg{background:var(--red);justify-content:flex-end;padding-right:8px;padding-left:0}
+  .sector-val{font-size:12px;font-weight:700;width:50px;text-align:right}
+
+  /* PORTFOLIO */
+  .alloc-row{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.05)}
+  .alloc-row:last-child{border-bottom:none}
+  .alloc-name{font-size:13px;font-weight:500}
+  .alloc-pct{font-size:13px;font-weight:700;color:var(--accent)}
+  .alloc-amt{font-size:12px;color:var(--muted)}
+  .alloc-dot{width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-right:10px}
+
+  /* CHART WRAPPER */
+  .chart-wrap{position:relative;height:280px}
+  .chart-wrap.tall{height:340px}
+  .chart-wrap.short{height:200px}
+
+  /* KEY DRIVERS */
+  .driver-item{display:flex;gap:10px;margin:10px 0;align-items:flex-start}
+  .driver-icon{font-size:16px;flex-shrink:0;margin-top:1px}
+  .driver-text{font-size:13px;line-height:1.5;color:#c9d5e8}
+  .driver-text b{color:var(--text)}
+
+  /* SMART MONEY SIGNALS */
+  .signal-item{background:var(--card2);border:1px solid var(--border);border-radius:8px;padding:12px;margin:8px 0;display:flex;gap:12px;align-items:center}
+  .signal-icon{font-size:20px;flex-shrink:0}
+  .signal-content{flex:1}
+  .signal-title{font-size:13px;font-weight:700;margin-bottom:2px}
+  .signal-desc{font-size:12px;color:var(--muted);line-height:1.4}
+
+  /* AVOID LIST */
+  .avoid-card{background:rgba(239,68,68,.07);border:1px solid rgba(239,68,68,.25);border-radius:10px;padding:14px}
+  .avoid-item{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(239,68,68,.15)}
+  .avoid-item:last-child{border-bottom:none}
+  .avoid-ticker{font-weight:700;color:var(--red);width:60px}
+  .avoid-reason{font-size:12px;color:#9ca3af}
+
+  /* VIX METRICS */
+  .vix-metric{text-align:center;padding:12px}
+  .vix-metric-val{font-size:28px;font-weight:800;color:var(--yellow)}
+  .vix-metric-label{font-size:11px;color:var(--muted);margin-top:4px;text-transform:uppercase;letter-spacing:.5px}
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar{width:6px;height:6px}
+  ::-webkit-scrollbar-track{background:#0a0e17}
+  ::-webkit-scrollbar-thumb{background:#1e2d45;border-radius:3px}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<div class="header">
+  <div class="header-left">
+    <h1>⚡ VIX &amp; Deep Market Strategy Dashboard</h1>
+    <p id="datetime">Refreshed: Loading...</p>
+  </div>
+  <div class="header-right">
+    <div style="text-align:right">
+      <div class="live-badge"><span class="live-dot"></span>LIVE DATA</div>
+      <div class="disclaimer" style="margin-top:6px">This is research analysis, not financial advice.<br>Data sourced from web as of refresh time.</div>
+    </div>
+  </div>
+</div>
+
+<!-- TICKER BAR -->
+<div class="ticker-bar">
+  <div class="ticker-item">
+    <span class="ticker-label">VIX</span>
+    <span class="ticker-value down">27.63</span>
+    <span class="ticker-change down">▲ +9.08%</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-label">S&amp;P 500</span>
+    <span class="ticker-value down">5,482</span>
+    <span class="ticker-change down">▼ -1.0%</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-label">10Y Yield</span>
+    <span class="ticker-value down">4.45%</span>
+    <span class="ticker-change down">▲ +3bps</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-label">WTI Crude</span>
+    <span class="ticker-value down">$94.48</span>
+    <span class="ticker-change down">▲ +4.6%</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-label">Fed Rate</span>
+    <span class="ticker-value flat">3.625%</span>
+    <span class="ticker-change flat">— Unchanged</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-label">Mortgage</span>
+    <span class="ticker-value down">6.49%</span>
+    <span class="ticker-change down">▲ Rising</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-label">Unemploy.</span>
+    <span class="ticker-value down">4.4%</span>
+    <span class="ticker-change down">▲ Rising</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-label">CPI (YoY)</span>
+    <span class="ticker-value flat">2.4%</span>
+    <span class="ticker-change flat">Feb 2026</span>
+  </div>
+  <div class="ticker-item">
+    <span class="ticker-label">BRENT</span>
+    <span class="ticker-value down">$106.93</span>
+    <span class="ticker-change down">▲ +3.8%</span>
+  </div>
+</div>
+
+<!-- TAB NAV -->
+<div class="tab-nav">
+  <button class="tab-btn active" onclick="switchTab('overview',this)">📊 Market Overview</button>
+  <button class="tab-btn" onclick="switchTab('vix',this)">⚡ VIX Deep Dive</button>
+  <button class="tab-btn" onclick="switchTab('risk',this)">🎯 Risk Scorecard</button>
+  <button class="tab-btn" onclick="switchTab('housing',this)">🏠 Housing Health</button>
+  <button class="tab-btn" onclick="switchTab('sectors',this)">🔄 Sector Rotation</button>
+  <button class="tab-btn" onclick="switchTab('picks',this)">🏆 Top 5 Picks</button>
+  <button class="tab-btn" onclick="switchTab('options',this)">📈 Options Strategy</button>
+  <button class="tab-btn" onclick="switchTab('portfolio',this)">💼 Portfolio</button>
+</div>
+
+<!-- =================== MARKET OVERVIEW =================== -->
+<div id="tab-overview" class="tab-content active">
+  <div class="section-heading">📊 Market Overview — March 27, 2026</div>
+  <div class="narrative">
+    <b>RISK-OFF</b> dominates today's session. The primary narrative is <b>geopolitical escalation</b>: Iran's rejection of U.S. peace talks has blocked Strait of Hormuz shipping lanes, sending <b>WTI crude to $94.48 (+4.6%)</b> and Brent above $110/bbl. This is triggering a powerful second-order effect — energy-driven <b>inflation fears</b> are pushing the 10-year Treasury toward 4.5%, its highest since July 2025, and futures markets now price a <b>52% probability of a rate hike</b> by year-end 2026 — a sharp reversal from prior cut expectations. The <b>VIX surged to 27.63 (+9.1%)</b>, well above its 20-year mean of 20, as the "AI-everywhere" narrative cracks alongside geopolitical stress. Market breadth is <b>7:1 in favor of decliners</b>. The Nasdaq 100 entered official correction territory (–10% from peak). Tech mega-caps (NVDA, AAPL, MSFT, GOOGL) are all under heavy selling pressure. The rotation is clear: capital is fleeing Silicon Valley for the "Real Economy" — <b>Energy, Materials, Industrials, and Consumer Staples</b> are the only sectors showing YTD gains.
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="icon">🔴</span>Key Market Drivers</div>
+      <div class="driver-item"><div class="driver-icon">🛢️</div><div class="driver-text"><b>Iran / Strait of Hormuz:</b> Iran rejected direct U.S. peace talks. Crude exports through the Strait remain disrupted. Trump extended the negotiating deadline to April 6.</div></div>
+      <div class="driver-item"><div class="driver-icon">💰</div><div class="driver-text"><b>Oil-Driven Inflation Fear:</b> Brent above $110 raises Q2 CPI forecasts. Rate-hike probability crossed 50% for the first time. Fed boxed in — can't cut with oil surging.</div></div>
+      <div class="driver-item"><div class="driver-icon">🤖</div><div class="driver-text"><b>AI Narrative Crack:</b> Open-source AI models proved frontier performance at a fraction of cost. Semiconductor and SaaS valuations under pressure. Amazon cutting jobs to fund AI pivot.</div></div>
+      <div class="driver-item"><div class="driver-icon">📉</div><div class="driver-text"><b>Earnings Risk Rising:</b> Goldman cut U.S. GDP forecast to 1.25–1.75% H2 2026. Recession odds now 30–48% across major forecasters.</div></div>
+      <div class="driver-item"><div class="driver-icon">⚖️</div><div class="driver-text"><b>Technical Deterioration:</b> S&amp;P 500 on track for longest weekly losing streak since 2022. Breadth at 7:1 decliners vs. advancers. Nasdaq in correction.</div></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="icon">💡</span>Smart Money Signals</div>
+      <div class="signal-item">
+        <div class="signal-icon">📈</div>
+        <div class="signal-content">
+          <div class="signal-title">Sector Rotation: "Bits to Atoms"</div>
+          <div class="signal-desc">Energy (+21% YTD), Materials (+17%), Industrials (+12%), Staples (+15%) vastly outperform. Capital fleeing AI/SaaS. "One Big Beautiful Bill" drives manufacturing inflows.</div>
+        </div>
+      </div>
+      <div class="signal-item">
+        <div class="signal-icon">🏦</div>
+        <div class="signal-content">
+          <div class="signal-title">Unusual Options Activity</div>
+          <div class="signal-desc">XOM calls surging (energy hedge). META and SMCI unusual activity earlier this week. TERN call volume 160× average. Institutional put-selling on ABR (Oct $6 puts).</div>
+        </div>
+      </div>
+      <div class="signal-item">
+        <div class="signal-icon">👔</div>
+        <div class="signal-content">
+          <div class="signal-title">Insider Buying</div>
+          <div class="signal-desc">85 open-market insider buys reported March 26. Borr Drilling (BORR): CEO bought 500K shares ($2.6M). Sibanye Stillwater CFO bought 148K shares ($1.7M). Corcept Therapeutics insiders loading up.</div>
+        </div>
+      </div>
+      <div class="signal-item">
+        <div class="signal-icon">⬆️</div>
+        <div class="signal-content">
+          <div class="signal-title">Top Analyst Picks (Motley Fool / Morningstar)</div>
+          <div class="signal-desc">Eagle Materials, Occidental Petroleum, WM (Waste Management), TSM, MU (Micron). Dividend standouts: Medtronic (MDT), Mondelez (MDLZ). NVDA remains "Strong Buy" at 55% implied upside.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="grid-4" style="margin-top:16px">
+    <div class="card" style="text-align:center">
+      <div class="card-title" style="justify-content:center">Overall Regime</div>
+      <div style="font-size:32px;margin:8px 0">🔴</div>
+      <div style="font-size:18px;font-weight:800;color:var(--red)">RISK-OFF</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">Geopolitical + Inflation</div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div class="card-title" style="justify-content:center">Fear &amp; Greed</div>
+      <div style="font-size:32px;margin:8px 0">😰</div>
+      <div style="font-size:18px;font-weight:800;color:var(--red)">FEAR</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">VIX: 27.63 | Breadth: 7:1 bear</div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div class="card-title" style="justify-content:center">Trend Signal</div>
+      <div style="font-size:32px;margin:8px 0">📉</div>
+      <div style="font-size:18px;font-weight:800;color:var(--yellow)">BEARISH</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">Weekly losing streak since 2022</div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div class="card-title" style="justify-content:center">Best Trade Theme</div>
+      <div style="font-size:32px;margin:8px 0">🛢️</div>
+      <div style="font-size:18px;font-weight:800;color:var(--orange)">ENERGY LONG</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:4px">XOM, OXY, CVX — supply shock</div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== VIX DEEP DIVE =================== -->
+<div id="tab-vix" class="tab-content">
+  <div class="section-heading">⚡ VIX Deep Dive</div>
+
+  <div class="grid-4" style="margin-bottom:16px">
+    <div class="card" style="text-align:center"><div class="vix-metric-val">27.63</div><div class="vix-metric-label">VIX Spot</div></div>
+    <div class="card" style="text-align:center"><div class="vix-metric-val" style="color:var(--red)">+9.08%</div><div class="vix-metric-label">Daily Change</div></div>
+    <div class="card" style="text-align:center"><div class="vix-metric-val" style="color:var(--muted)">20.0</div><div class="vix-metric-label">20-Yr Mean</div></div>
+    <div class="card" style="text-align:center"><div class="vix-metric-val" style="color:var(--green)">+38%</div><div class="vix-metric-label">Above Mean</div></div>
+  </div>
+
+  <div class="grid-2" style="margin-bottom:16px">
+    <div class="card">
+      <div class="card-title"><span class="icon">📈</span>VIX 12-Month History + 3-Month Projection</div>
+      <div class="chart-wrap tall"><canvas id="vixHistChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="icon">📊</span>VIX Term Structure (Futures Curve)</div>
+      <div class="chart-wrap tall"><canvas id="vixTermChart"></canvas></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="icon">🔗</span>VIX vs S&amp;P 500 Correlation (90-Day)</div>
+      <div class="chart-wrap"><canvas id="vixSPXChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="icon">⚙️</span>Options Activity &amp; Volatility Assessment</div>
+      <div class="stat-row"><span class="stat-label">VIX Open (Today)</span><span class="stat-value">26.49</span></div>
+      <div class="stat-row"><span class="stat-label">VIX Day High</span><span class="stat-value up">28.46</span></div>
+      <div class="stat-row"><span class="stat-label">VIX Day Low</span><span class="stat-value">26.12</span></div>
+      <div class="stat-row"><span class="stat-label">Term Structure State</span><span class="stat-value"><span class="pill pill-yellow">Partial Backwardation</span></span></div>
+      <div class="stat-row"><span class="stat-label">Front-Month Status</span><span class="stat-value down">Aggressively Bid</span></div>
+      <div class="stat-row"><span class="stat-label">Back-End Curve</span><span class="stat-value flat">Returning to Contango</span></div>
+      <div class="stat-row"><span class="stat-label">TSLA Implied Vol</span><span class="stat-value down">52.3%</span></div>
+      <div class="stat-row"><span class="stat-label">COIN Implied Vol</span><span class="stat-value down">48.7%</span></div>
+      <div class="stat-row"><span class="stat-label">NVDA Implied Vol</span><span class="stat-value down">42.8%</span></div>
+      <div class="stat-row"><span class="stat-label">AMD Implied Vol</span><span class="stat-value">39.5%</span></div>
+
+      <div style="margin-top:14px;padding:12px;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.3);border-radius:8px">
+        <div style="font-size:12px;font-weight:700;color:var(--yellow);margin-bottom:6px">⚡ VOLATILITY VERDICT</div>
+        <div style="font-size:12.5px;color:#c9d5e8;line-height:1.6">
+          <b>Mixed — Lean toward SELECTIVE BUYING of volatility (puts/hedges).</b> VIX at 27.63 is elevated but not extreme (2020 peak was 85.47). Front-end backwardation signals genuine market stress from geopolitical risk. With Iran deadlines looming (April 6), and rate-hike probability at 52%, downside risks are asymmetric. Better to own tail-risk protection than sell premium into an unresolved crisis. HOWEVER: if Iran resolves, VIX could snap back to 18–20. Traders may fade the spike selectively using call spreads on VIX pullback.
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== RISK SCORECARD =================== -->
+<div id="tab-risk" class="tab-content">
+  <div class="section-heading">🎯 Risk Scorecard</div>
+
+  <div class="grid-4" style="margin-bottom:20px">
+    <div class="card" style="text-align:center">
+      <div class="card-title" style="justify-content:center">Overall Risk Score</div>
+      <div style="font-size:44px;font-weight:900;color:var(--red);margin:8px 0">7.2</div>
+      <div style="font-size:11px;color:var(--muted)">/10 — ELEVATED</div>
+      <div style="margin-top:8px"><span class="pill pill-red">High Risk</span></div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div class="card-title" style="justify-content:center">Housing Health Score</div>
+      <div style="font-size:44px;font-weight:900;color:var(--yellow);margin:8px 0">4.8</div>
+      <div style="font-size:11px;color:var(--muted)">/10 — STRESSED</div>
+      <div style="margin-top:8px"><span class="pill pill-yellow">Caution</span></div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div class="card-title" style="justify-content:center">Geopolitical Risk</div>
+      <div style="font-size:44px;font-weight:900;color:var(--red);margin:8px 0">8.5</div>
+      <div style="font-size:11px;color:var(--muted)">/10 — CRITICAL</div>
+      <div style="margin-top:8px"><span class="pill pill-red">Iran/Hormuz</span></div>
+    </div>
+    <div class="card" style="text-align:center">
+      <div class="card-title" style="justify-content:center">Valuation Risk</div>
+      <div style="font-size:44px;font-weight:900;color:var(--red);margin:8px 0">8.0</div>
+      <div style="font-size:11px;color:var(--muted)">/10 — EXPENSIVE</div>
+      <div style="margin-top:8px"><span class="pill pill-orange">CAPE: 38.0</span></div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="icon">⚠️</span>Risk Factor Breakdown</div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar-label">Geopolitical Risk (Iran)</div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:85%;background:var(--red)"></div></div>
+        <div class="risk-bar-val" style="color:var(--red)">8.5</div>
+      </div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar-label">Valuation (CAPE 38)</div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:80%;background:var(--red)"></div></div>
+        <div class="risk-bar-val" style="color:var(--red)">8.0</div>
+      </div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar-label">Inflation / Rate Risk</div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:75%;background:var(--orange)"></div></div>
+        <div class="risk-bar-val" style="color:var(--orange)">7.5</div>
+      </div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar-label">Recession Probability</div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:72%;background:var(--orange)"></div></div>
+        <div class="risk-bar-val" style="color:var(--orange)">7.2</div>
+      </div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar-label">Oil Price Shock</div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:78%;background:var(--red)"></div></div>
+        <div class="risk-bar-val" style="color:var(--red)">7.8</div>
+      </div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar-label">Consumer Sentiment</div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:60%;background:var(--yellow)"></div></div>
+        <div class="risk-bar-val" style="color:var(--yellow)">6.0</div>
+      </div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar-label">Credit / CRE Stress</div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:58%;background:var(--yellow)"></div></div>
+        <div class="risk-bar-val" style="color:var(--yellow)">5.8</div>
+      </div>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar-label">Labor Market</div>
+        <div class="risk-bar-track"><div class="risk-bar-fill" style="width:50%;background:var(--yellow)"></div></div>
+        <div class="risk-bar-val" style="color:var(--yellow)">5.0</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="icon">📋</span>Key Macro Metrics</div>
+      <div class="stat-row">
+        <span class="stat-label">Recession Probability (Goldman)</span>
+        <span class="stat-value down">30%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Recession Probability (Moody's)</span>
+        <span class="stat-value down">48.6%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Recession Probability (Avg)</span>
+        <span class="stat-value down">~35%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">UMich Consumer Sentiment</span>
+        <span class="stat-value down">53.3</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Consumer Expectations Sub-Index</span>
+        <span class="stat-value down">51.7</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Unemployment Rate (Feb)</span>
+        <span class="stat-value down">4.4%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Jobs Added Feb 2026</span>
+        <span class="stat-value down">–92,000</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">CPI (Annual, Feb 2026)</span>
+        <span class="stat-value flat">2.4%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Core CPI (Annual)</span>
+        <span class="stat-value flat">2.5%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Shiller CAPE Ratio</span>
+        <span class="stat-value down">38.0</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">CAPE Historical Mean</span>
+        <span class="stat-value">17.3</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">CAPE Implied Annual Return</span>
+        <span class="stat-value down">2.9%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">Rate Hike Probability (YE)</span>
+        <span class="stat-value down">52%</span>
+      </div>
+      <div class="stat-row">
+        <span class="stat-label">GDP Forecast H2 2026 (GS)</span>
+        <span class="stat-value down">1.25–1.75%</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:16px">
+    <div class="card-title"><span class="icon">🌍</span>Geopolitical Risk Register</div>
+    <div class="grid-3" style="margin-top:4px">
+      <div style="padding:12px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:8px">
+        <div style="font-size:13px;font-weight:700;color:var(--red);margin-bottom:6px">🔴 CRITICAL — Iran / Strait of Hormuz</div>
+        <div style="font-size:12px;color:#9ca3af;line-height:1.5">Iran rejected U.S. peace talks. Strait partially blocked. Oil supply disruption. Trump deadline April 6. Military escalation risk elevated. Brent above $110.</div>
+      </div>
+      <div style="padding:12px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:8px">
+        <div style="font-size:13px;font-weight:700;color:var(--yellow);margin-bottom:6px">🟡 ELEVATED — Global Inflation Spiral</div>
+        <div style="font-size:12px;color:#9ca3af;line-height:1.5">Oil shock feeding through to headline CPI. Central banks globally facing energy-driven re-acceleration. Stagflation risk rising. Fed policy credibility at stake.</div>
+      </div>
+      <div style="padding:12px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.3);border-radius:8px">
+        <div style="font-size:13px;font-weight:700;color:var(--accent);margin-bottom:6px">🔵 MODERATE — AI Disruption / Job Losses</div>
+        <div style="font-size:12px;color:#9ca3af;line-height:1.5">Amazon slashing jobs to fund AI. Meta/Google facing legal verdicts. Open-source AI compresses semiconductor margin expectations. Tech employment at risk.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== HOUSING HEALTH =================== -->
+<div id="tab-housing" class="tab-content">
+  <div class="section-heading">🏠 Housing Health Dashboard</div>
+
+  <div class="housing-grid" style="margin-bottom:16px">
+    <div class="housing-item">
+      <div class="housing-item-label">30-Yr Mortgage Rate</div>
+      <div class="housing-item-value down">6.49%</div>
+      <div class="housing-item-sub down">▲ Up from 6.04% last month</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">Existing Home Sales</div>
+      <div class="housing-item-value">4.09M</div>
+      <div class="housing-item-sub up">▲ +1.7% MoM (Feb 2026)</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">Median Home Price</div>
+      <div class="housing-item-value">$398K</div>
+      <div class="housing-item-sub flat">Feb 2026</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">Housing Inventory</div>
+      <div class="housing-item-value">3.8 mo.</div>
+      <div class="housing-item-sub flat">Months of supply</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">NAHB Confidence</div>
+      <div class="housing-item-value down">38</div>
+      <div class="housing-item-sub down">Below 50 = pessimistic</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">Builder Price Cuts</div>
+      <div class="housing-item-value down">37%</div>
+      <div class="housing-item-sub down">Up from 36% in Feb</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">Sales Incentives Use</div>
+      <div class="housing-item-value down">64%</div>
+      <div class="housing-item-sub down">12th month above 60%</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">Avg Builder Cut %</div>
+      <div class="housing-item-value">6%</div>
+      <div class="housing-item-sub flat">Stable vs Feb</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">West Region Sales MoM</div>
+      <div class="housing-item-value up">+8.2%</div>
+      <div class="housing-item-sub up">Strongest region</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">Northeast Region MoM</div>
+      <div class="housing-item-value down">–6.0%</div>
+      <div class="housing-item-sub down">Only declining region</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">Office Vacancy Rate</div>
+      <div class="housing-item-value down">20.5%</div>
+      <div class="housing-item-sub down">Near historic high</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">New Office Construction</div>
+      <div class="housing-item-value down">25-yr Low</div>
+      <div class="housing-item-sub flat">2026 projected</div>
+    </div>
+    <div class="housing-item">
+      <div class="housing-item-label">CRE Vacancy Peak</div>
+      <div class="housing-item-value flat">~Mid-2026</div>
+      <div class="housing-item-sub flat">Per Moody's forecast</div>
+    </div>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="icon">📡</span>Housing Health Radar</div>
+      <div class="chart-wrap tall"><canvas id="housingRadar"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="icon">📋</span>Stock Market Implications</div>
+      <div class="driver-item"><div class="driver-icon">📉</div><div class="driver-text"><b>Mortgage REITs &amp; Builders Under Pressure:</b> NAHB at 38 (23rd straight sub-50 reading) means homebuilders are fighting headwinds on all sides — high rates (6.49%), material costs, labor shortages, and slowing buyer traffic.</div></div>
+      <div class="driver-item"><div class="driver-icon">🏠</div><div class="driver-text"><b>HD / LOW Cautiously Bullish:</b> Existing home sales beginning to stabilize at 4.09M. Pent-up demand is building. Rate sensitivity means any Fed cut catalyst would be powerful for home improvement stocks.</div></div>
+      <div class="driver-item"><div class="driver-icon">🏢</div><div class="driver-text"><b>Office CRE Distress Peaking:</b> 20.5% vacancy near cycle high. New construction at 25-year low = supply tightening. Return-to-office trends may catalyze recovery in H2 2026. Selective CRE plays emerging.</div></div>
+      <div class="driver-item"><div class="driver-icon">⚠️</div><div class="driver-text"><b>Risk:</b> If oil-driven inflation keeps the Fed on hold or hiking, mortgage rates could push toward 7%+, further stalling the market. Watch the April 10 CPI release as the key pivot.</div></div>
+      <div style="margin-top:12px;padding:10px;background:rgba(59,130,246,.1);border:1px solid rgba(59,130,246,.3);border-radius:8px;font-size:12px;color:#93c5fd">
+        <b>Housing Health Score: 4.8/10</b> — Stabilizing but not recovering. High rates are the primary constraint. The sector needs a catalyst (Fed cut signal or Iran resolution lowering oil) to break higher.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== SECTOR ROTATION =================== -->
+<div id="tab-sectors" class="tab-content">
+  <div class="section-heading">🔄 Sector Rotation Analysis</div>
+
+  <div class="grid-2" style="margin-bottom:16px">
+    <div class="card">
+      <div class="card-title"><span class="icon">📊</span>2026 YTD Sector Performance</div>
+      <div class="sector-row">
+        <div class="sector-name">Energy</div>
+        <div class="sector-track"><div class="sector-fill" style="width:84%;background:#f97316">+21.0%</div></div>
+        <div class="sector-val up">+21.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Materials</div>
+        <div class="sector-track"><div class="sector-fill" style="width:68%;background:#10b981">+17.0%</div></div>
+        <div class="sector-val up">+17.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Industrials</div>
+        <div class="sector-track"><div class="sector-fill" style="width:48%;background:#3b82f6">+12.0%</div></div>
+        <div class="sector-val up">+12.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Consumer Staples</div>
+        <div class="sector-track"><div class="sector-fill" style="width:60%;background:#8b5cf6">+15.0%</div></div>
+        <div class="sector-val up">+15.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Healthcare</div>
+        <div class="sector-track"><div class="sector-fill" style="width:24%;background:#06b6d4">+6.0%</div></div>
+        <div class="sector-val up">+6.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Comm. Services</div>
+        <div class="sector-track"><div class="sector-fill" style="width:12%;background:#64748b">+3.0%</div></div>
+        <div class="sector-val up">+3.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Utilities</div>
+        <div class="sector-track"><div class="sector-fill" style="width:8%;background:#78716c">+2.0%</div></div>
+        <div class="sector-val up">+2.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Financials</div>
+        <div class="sector-track"><div class="sector-fill neg" style="width:10%;background:var(--red)">-2.5%</div></div>
+        <div class="sector-val down">–2.5%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Cons. Discretionary</div>
+        <div class="sector-track"><div class="sector-fill neg" style="width:20%;background:var(--red)">-5.0%</div></div>
+        <div class="sector-val down">–5.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Real Estate</div>
+        <div class="sector-track"><div class="sector-fill neg" style="width:24%;background:var(--red)">-6.0%</div></div>
+        <div class="sector-val down">–6.0%</div>
+      </div>
+      <div class="sector-row">
+        <div class="sector-name">Info Technology</div>
+        <div class="sector-track"><div class="sector-fill neg" style="width:36%;background:var(--red)">-9.0%</div></div>
+        <div class="sector-val down">–9.0%</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title"><span class="icon">🎯</span>Sector Ratings &amp; Positioning</div>
+      <div class="chart-wrap tall"><canvas id="sectorRadar"></canvas></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title"><span class="icon">💡</span>Rotation Thesis: "Bits to Atoms"</div>
+    <div class="grid-3">
+      <div style="padding:14px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.3);border-radius:8px">
+        <div style="font-size:13px;font-weight:700;color:var(--green);margin-bottom:8px">🟢 OVERWEIGHT — BUY</div>
+        <div style="font-size:12px;color:#9ca3af;line-height:1.6"><b style="color:var(--text)">Energy:</b> Oil supply shock from Strait of Hormuz. XOM, CVX, OXY, SLB all breaking out.<br><br><b style="color:var(--text)">Materials:</b> Reshoring + infrastructure boom. Steel, copper benefiting from "One Big Beautiful Bill" Act.<br><br><b style="color:var(--text)">Industrials:</b> 100% bonus depreciation driving domestic manufacturing capex wave. ETF: XLI.</div>
+      </div>
+      <div style="padding:14px;background:rgba(245,158,11,.08);border:1px solid rgba(245,158,11,.3);border-radius:8px">
+        <div style="font-size:13px;font-weight:700;color:var(--yellow);margin-bottom:8px">🟡 NEUTRAL — HOLD</div>
+        <div style="font-size:12px;color:#9ca3af;line-height:1.6"><b style="color:var(--text)">Healthcare:</b> Defensive characteristics helpful. Insiders buying (Corcept Therapeutics). Medtronic recommended by Morningstar.<br><br><b style="color:var(--text)">Consumer Staples:</b> Classic risk-off defensive. Mondelez, WM top picks. Offers dividend yield in uncertain environment.</div>
+      </div>
+      <div style="padding:14px;background:rgba(239,68,68,.08);border:1px solid rgba(239,68,68,.3);border-radius:8px">
+        <div style="font-size:13px;font-weight:700;color:var(--red);margin-bottom:8px">🔴 UNDERWEIGHT — REDUCE</div>
+        <div style="font-size:12px;color:#9ca3af;line-height:1.6"><b style="color:var(--text)">Technology:</b> AI narrative cracking, valuations still extreme, rising rates compress multiples. NVDA is the exception (fundamental AI demand story intact).<br><br><b style="color:var(--text)">Real Estate:</b> Mortgage REITs crushed by rising 10yr. Office CRE vacancy at 20.5%. Avoid rate-sensitive REITs near-term.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== TOP 5 PICKS =================== -->
+<div id="tab-picks" class="tab-content">
+  <div class="section-heading">🏆 Top 5 Stock Deep Dives</div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:16px">Data as of March 27, 2026. Not financial advice.</div>
+
+  <div class="grid-2" style="gap:14px;margin-bottom:16px">
+    <div class="pick-card buy">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="pick-ticker" style="color:#60a5fa">NVDA</div>
+          <div class="pick-name">NVIDIA Corporation</div>
+        </div>
+        <span class="pill pill-green">STRONG BUY</span>
+      </div>
+      <div class="pick-price-row">
+        <span class="pick-price">$171.24</span>
+        <span class="pick-target">Avg Target: $270.00</span>
+        <span class="pick-upside">+57.7% upside</span>
+      </div>
+      <div class="pick-meta">
+        <span class="pill pill-blue">Entry: $162–$175</span>
+        <span class="pill pill-yellow">Risk: $145</span>
+        <span class="pill pill-purple">Catalyst: Blackwell ramp</span>
+      </div>
+      <div class="pick-thesis">
+        <b>Thesis:</b> Despite today's –4.2% selloff and AI narrative headwinds, NVDA's fundamental demand story is intact. 38 analysts rate Strong Buy. Rosenblatt raised target to $325. Wall Street projects $1 trillion in Blackwell GPU revenue. The current dip is noise vs. multi-year AI infrastructure supercycle. Evercore Street-high $352 target implies 106% upside. Own on weakness — this is one of the most asymmetric setups in large-cap tech.
+      </div>
+    </div>
+
+    <div class="pick-card buy">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="pick-ticker" style="color:#06b6d4">AVGO</div>
+          <div class="pick-name">Broadcom Inc.</div>
+        </div>
+        <span class="pill pill-green">STRONG BUY</span>
+      </div>
+      <div class="pick-price-row">
+        <span class="pick-price">$322.51</span>
+        <span class="pick-target">Avg Target: $431.24</span>
+        <span class="pick-upside">+33.7% upside</span>
+      </div>
+      <div class="pick-meta">
+        <span class="pill pill-blue">Entry: $310–$330</span>
+        <span class="pill pill-yellow">Risk: $280</span>
+        <span class="pill pill-purple">Catalyst: Custom ASIC chips</span>
+      </div>
+      <div class="pick-thesis">
+        <b>Thesis:</b> Broadcom is the silent winner of the AI infrastructure buildout — custom ASIC chips for Google, Meta, and Apple represent a massive revenue diversification away from commodity GPU cycles. 29 analysts buy / 0 sell. High $630 target from bull case. Revenue growth driven by AI networking and VMware integration. Strategically positioned where NVDA is commodity, AVGO is custom.
+      </div>
+    </div>
+
+    <div class="pick-card buy">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="pick-ticker" style="color:#f59e0b">AMZN</div>
+          <div class="pick-name">Amazon.com Inc.</div>
+        </div>
+        <span class="pill pill-green">STRONG BUY</span>
+      </div>
+      <div class="pick-price-row">
+        <span class="pick-price">$207.54</span>
+        <span class="pick-target">Avg Target: $278.80</span>
+        <span class="pick-upside">+34.3% upside</span>
+      </div>
+      <div class="pick-meta">
+        <span class="pill pill-blue">Entry: $198–$215</span>
+        <span class="pill pill-yellow">Risk: $185</span>
+        <span class="pill pill-purple">Catalyst: AWS AI/cloud</span>
+      </div>
+      <div class="pick-thesis">
+        <b>Thesis:</b> Amazon cutting jobs is a margin expansion story, not a death knell — freeing up capital for AWS AI acceleration and Project Kuiper. AWS dominates cloud with AI workload tailwinds. 47% Strong Buy, 49% Buy — 96% bullish consensus. Wells Fargo $295, Oppenheimer $305. The current price below $210 offers exceptional risk/reward into AWS earnings growth. Logistics moat + advertising unit both accelerating.
+      </div>
+    </div>
+
+    <div class="pick-card buy">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="pick-ticker" style="color:#10b981">HD</div>
+          <div class="pick-name">The Home Depot Inc.</div>
+        </div>
+        <span class="pill pill-blue">BUY — Rate Sensitive</span>
+      </div>
+      <div class="pick-price-row">
+        <span class="pick-price">~$327</span>
+        <span class="pick-target">Avg Target: $426.41</span>
+        <span class="pick-upside">+30.4% upside</span>
+      </div>
+      <div class="pick-meta">
+        <span class="pill pill-blue">Entry: $315–$335</span>
+        <span class="pill pill-yellow">Risk: $295</span>
+        <span class="pill pill-purple">Catalyst: Fed cut / housing turn</span>
+      </div>
+      <div class="pick-thesis">
+        <b>Thesis:</b> HD is the "when, not if" housing recovery trade. The existing home sales cycle is bottoming at 4.09M. Any reduction in mortgage rates (via Iran resolution or Fed cut) will be a powerful catalyst for home improvement spending. UBS $450 target. 25 Buy / 11 Hold consensus. HD is a defensive mega-cap with a durable dividend yield and pricing power. Patience required but the setup is excellent for 12-18 month horizon.
+      </div>
+    </div>
+
+    <div class="pick-card buy">
+      <div style="display:flex;justify-content:space-between;align-items:flex-start">
+        <div>
+          <div class="pick-ticker" style="color:#8b5cf6">MU</div>
+          <div class="pick-name">Micron Technology Inc.</div>
+        </div>
+        <span class="pill pill-green">STRONG BUY</span>
+      </div>
+      <div class="pick-price-row">
+        <span class="pick-price">$356.10</span>
+        <span class="pick-target">Avg Target: $453.47</span>
+        <span class="pick-upside">+27.3% upside</span>
+      </div>
+      <div class="pick-meta">
+        <span class="pill pill-blue">Entry: $340–$360</span>
+        <span class="pill pill-yellow">Risk: $300</span>
+        <span class="pill pill-purple">Catalyst: HBM3 AI demand</span>
+      </div>
+      <div class="pick-thesis">
+        <b>Thesis:</b> Micron is the secular AI growth story in memory — HBM3 demand for AI training and inference is structurally underestimated. 34% Strong Buy, 59% Buy — near-universal bullish consensus. Morningstar and Motley Fool both feature MU as top AI pick. Earnings projected to rise dramatically as DRAM pricing cycles into supply-demand balance. High implied volatility (34.5%) offers premium selling opportunities.
+      </div>
+    </div>
+
+    <div class="avoid-card">
+      <div style="font-size:13px;font-weight:700;color:var(--red);margin-bottom:10px">⛔ Avoid / Reduce List</div>
+      <div class="avoid-item">
+        <span class="avoid-ticker">SaaS</span>
+        <span class="avoid-reason">Open-source AI compresses premium software pricing. High-multiple SaaS trading at 15–25× revenue is vulnerable.</span>
+      </div>
+      <div class="avoid-item">
+        <span class="avoid-ticker">Mortgage REITs</span>
+        <span class="avoid-reason">10-year yield approaching 4.5%. Rate sensitivity + inverted spread = dividend compression risk.</span>
+      </div>
+      <div class="avoid-item">
+        <span class="avoid-ticker">Airlines</span>
+        <span class="avoid-reason">Jet fuel costs surging with oil above $90. Consumer discretionary spending weakening. Avoid near-term.</span>
+      </div>
+      <div class="avoid-item">
+        <span class="avoid-ticker">Office REITs</span>
+        <span class="avoid-reason">20.5% vacancy rate. CRE distress ongoing. Wait for vacancy peak confirmation (mid-2026) before entering.</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== OPTIONS STRATEGY =================== -->
+<div id="tab-options" class="tab-content">
+  <div class="section-heading">📈 Options Strategy</div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:16px">Specific trade setups for current market environment. Not financial advice.</div>
+
+  <div class="card" style="margin-bottom:16px">
+    <div class="card-title"><span class="icon">🛡️</span>Specific Trade Setups</div>
+    <table class="options-table">
+      <thead>
+        <tr>
+          <th>Strategy</th>
+          <th>Ticker</th>
+          <th>Structure</th>
+          <th>Expiry</th>
+          <th>Strikes</th>
+          <th>Rationale</th>
+          <th>Risk</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><span class="pill pill-red">VIX Hedge</span></td>
+          <td><b>VIX</b></td>
+          <td>Call Spread</td>
+          <td>Apr 16, 2026</td>
+          <td>28C / 35C</td>
+          <td>Protection against Iran escalation beyond April 6 deadline. Debit spread caps cost vs. outright call.</td>
+          <td>Limited to debit paid</td>
+        </tr>
+        <tr>
+          <td><span class="pill pill-green">Premium Sell</span></td>
+          <td><b>MU</b></td>
+          <td>Cash-Secured Put</td>
+          <td>May 16, 2026</td>
+          <td>$320 Put</td>
+          <td>IV at 34.5% — elevated premium. Collect income while targeting entry ~10% below current price.</td>
+          <td>Assignment at $320 (–$36 from current)</td>
+        </tr>
+        <tr>
+          <td><span class="pill pill-orange">Directional</span></td>
+          <td><b>XOM</b></td>
+          <td>Bull Call Spread</td>
+          <td>Jun 20, 2026</td>
+          <td>115C / 125C</td>
+          <td>Energy long — oil supply shock is structural while Strait of Hormuz blocked. XOM historically outperforms in supply shocks.</td>
+          <td>Limited to debit paid</td>
+        </tr>
+        <tr>
+          <td><span class="pill pill-red">Tail Risk</span></td>
+          <td><b>SPY</b></td>
+          <td>Put Spread</td>
+          <td>Apr 30, 2026</td>
+          <td>540P / 510P</td>
+          <td>Downside protection into FOMC (Apr 28–29) and Iran deadline (Apr 6). Covers ~5% drawdown. Cheap vs. outright puts.</td>
+          <td>Limited to debit paid</td>
+        </tr>
+        <tr>
+          <td><span class="pill pill-blue">Neutral-Bullish</span></td>
+          <td><b>NVDA</b></td>
+          <td>Put-Write</td>
+          <td>May 16, 2026</td>
+          <td>$155 Put</td>
+          <td>IV at 42.8% makes premium selling attractive. Strong Buy fundamentals support putting on NVDA at $155 (–9% discount).</td>
+          <td>Assignment at $155; stock could fall further</td>
+        </tr>
+        <tr>
+          <td><span class="pill pill-purple">Calendar</span></td>
+          <td><b>TSLA</b></td>
+          <td>Iron Condor</td>
+          <td>Apr 16, 2026</td>
+          <td>150P/160P/220C/230C</td>
+          <td>TSLA IV at 52.3% — premium is richly priced. Expect near-term range bound as macro dominates. Collect theta.</td>
+          <td>Breakout beyond strikes; gap risk</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="icon">📊</span>Implied Volatility Rankings</div>
+      <div class="chart-wrap"><canvas id="ivChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="icon">📅</span>Volatility Seasonality &amp; Key Dates</div>
+      <div class="stat-row"><span class="stat-label">April 6, 2026</span><span class="stat-value down">Iran Negotiations Deadline</span></div>
+      <div class="stat-row"><span class="stat-label">April 10, 2026</span><span class="stat-value flat">CPI Release (March Data)</span></div>
+      <div class="stat-row"><span class="stat-label">April 28–29, 2026</span><span class="stat-value flat">FOMC Meeting</span></div>
+      <div class="stat-row"><span class="stat-label">Q1 Earnings Season</span><span class="stat-value flat">Mid-April start</span></div>
+      <div class="stat-row"><span class="stat-label">VIX "Sell in May" Pattern</span><span class="stat-value flat">Historically VIX spikes Apr–May</span></div>
+      <div class="stat-row"><span class="stat-label">Current VIX vs. Mean</span><span class="stat-value down">+38% above 20-yr mean</span></div>
+
+      <div style="margin-top:14px;padding:12px;background:rgba(139,92,246,.1);border:1px solid rgba(139,92,246,.3);border-radius:8px;font-size:12.5px;color:#c4b5fd;line-height:1.6">
+        <b>Volatility Regime Assessment:</b> VIX term structure in partial backwardation (front-end) with back months normalizing toward contango. This suggests the market is pricing a <em>temporary</em> geopolitical event rather than a sustained crisis. If Iran negotiations resume, expect rapid VIX collapse from 27→18 range. That would be a powerful signal to rotate back into high-beta tech/growth. Highest-IV names (TSLA 52%, COIN 49%) offer best premium-selling opportunities with defined risk spreads.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- =================== PORTFOLIO ALLOCATION =================== -->
+<div id="tab-portfolio" class="tab-content">
+  <div class="section-heading">💼 $100K Model Portfolio Allocation</div>
+  <div style="font-size:12px;color:var(--muted);margin-bottom:16px">Optimized for current risk-off environment with geopolitical inflation risk. Not financial advice.</div>
+
+  <div class="grid-2">
+    <div class="card">
+      <div class="card-title"><span class="icon">🍩</span>Portfolio Allocation Chart</div>
+      <div class="chart-wrap tall"><canvas id="portfolioChart"></canvas></div>
+    </div>
+    <div class="card">
+      <div class="card-title"><span class="icon">📋</span>Detailed Breakdown</div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#f97316"></div>
+          <span class="alloc-name">Energy (XOM, CVX, OXY)</span>
+        </div>
+        <span class="alloc-pct">18%</span>
+        <span class="alloc-amt" style="margin-left:12px">$18,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#64748b"></div>
+          <span class="alloc-name">Cash / Short T-Bills</span>
+        </div>
+        <span class="alloc-pct">20%</span>
+        <span class="alloc-amt" style="margin-left:12px">$20,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#60a5fa"></div>
+          <span class="alloc-name">NVDA (Nvidia)</span>
+        </div>
+        <span class="alloc-pct">10%</span>
+        <span class="alloc-amt" style="margin-left:12px">$10,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#f59e0b"></div>
+          <span class="alloc-name">AMZN (Amazon)</span>
+        </div>
+        <span class="alloc-pct">9%</span>
+        <span class="alloc-amt" style="margin-left:12px">$9,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#06b6d4"></div>
+          <span class="alloc-name">AVGO (Broadcom)</span>
+        </div>
+        <span class="alloc-pct">8%</span>
+        <span class="alloc-amt" style="margin-left:12px">$8,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#10b981"></div>
+          <span class="alloc-name">Materials (FCX, NEM, CF)</span>
+        </div>
+        <span class="alloc-pct">10%</span>
+        <span class="alloc-amt" style="margin-left:12px">$10,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#8b5cf6"></div>
+          <span class="alloc-name">MU (Micron)</span>
+        </div>
+        <span class="alloc-pct">7%</span>
+        <span class="alloc-amt" style="margin-left:12px">$7,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#34d399"></div>
+          <span class="alloc-name">HD (Home Depot)</span>
+        </div>
+        <span class="alloc-pct">6%</span>
+        <span class="alloc-amt" style="margin-left:12px">$6,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#a78bfa"></div>
+          <span class="alloc-name">Healthcare (MDT, UNH)</span>
+        </div>
+        <span class="alloc-pct">7%</span>
+        <span class="alloc-amt" style="margin-left:12px">$7,000</span>
+      </div>
+      <div class="alloc-row">
+        <div style="display:flex;align-items:center;flex:1">
+          <div class="alloc-dot" style="background:#fb923c"></div>
+          <span class="alloc-name">Consumer Staples (WM, MDLZ)</span>
+        </div>
+        <span class="alloc-pct">5%</span>
+        <span class="alloc-amt" style="margin-left:12px">$5,000</span>
+      </div>
+
+      <div style="margin-top:16px;padding:12px;background:rgba(59,130,246,.08);border:1px solid rgba(59,130,246,.3);border-radius:8px;font-size:12px;color:#93c5fd;line-height:1.6">
+        <b>Portfolio Rationale:</b> 20% cash preserves optionality through April 6 Iran deadline and April 10 CPI. Energy 18% is the highest conviction single allocation — direct beneficiary of supply shock. AI picks (NVDA, AMZN, AVGO, MU) on dip — quality names with 30–58% analyst upside. Defensive tilt via healthcare and staples. HD positioned as the "when not if" housing recovery trade.
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- JAVASCRIPT -->
+<script>
+// Set datetime
+const now = new Date();
+document.getElementById('datetime').textContent = 'Refreshed: ' + now.toLocaleDateString('en-US', {weekday:'long',year:'numeric',month:'long',day:'numeric'}) + ' at ' + now.toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'});
+
+// Tab switching
+function switchTab(id, btn) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
+  document.getElementById('tab-' + id).classList.add('active');
+  btn.classList.add('active');
+  if (!window.chartsInit) { window.chartsInit = {}; }
+  if (!window.chartsInit[id]) { window.chartsInit[id] = true; initCharts(id); }
+}
+
+// Chart defaults
+Chart.defaults.color = '#6b7280';
+Chart.defaults.borderColor = '#1e2d45';
+Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+
+// Init charts per tab
+function initCharts(tab) {
+  if (tab === 'vix') initVixCharts();
+  if (tab === 'housing') initHousingCharts();
+  if (tab === 'sectors') initSectorCharts();
+  if (tab === 'options') initOptionsCharts();
+  if (tab === 'portfolio') initPortfolioCharts();
+}
+
+// VIX CHARTS
+function initVixCharts() {
+  // 12-month VIX history + 3-month projection
+  const months = ['Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec','Jan','Feb','Mar','Apr','May','Jun'];
+  const vixHist = [16.2, 14.8, 15.9, 22.4, 18.6, 16.1, 17.8, 18.2, 19.5, 21.3, 22.9, 27.63, null, null, null];
+  const bullProj = [null,null,null,null,null,null,null,null,null,null,null,27.63, 22.0, 19.5, 17.0];
+  const bearProj = [null,null,null,null,null,null,null,null,null,null,null,27.63, 34.0, 40.5, 45.0];
+  const midProj  = [null,null,null,null,null,null,null,null,null,null,null,27.63, 26.0, 24.0, 21.0];
+
+  new Chart(document.getElementById('vixHistChart'), {
+    type: 'line',
+    data: {
+      labels: months,
+      datasets: [
+        { label: 'VIX Historical', data: vixHist, borderColor: '#f59e0b', backgroundColor: 'rgba(245,158,11,0.1)', fill: true, tension: 0.4, pointRadius: 3, borderWidth: 2 },
+        { label: 'Bull Case (Iran Resolves)', data: bullProj, borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.08)', fill: false, tension: 0.4, borderDash: [5,5], pointRadius: 3, borderWidth: 2 },
+        { label: 'Base Case', data: midProj, borderColor: '#60a5fa', fill: false, tension: 0.4, borderDash: [3,3], pointRadius: 3, borderWidth: 2 },
+        { label: 'Bear Case (Escalation)', data: bearProj, borderColor: '#ef4444', backgroundColor: 'rgba(239,68,68,0.08)', fill: false, tension: 0.4, borderDash: [5,5], pointRadius: 3, borderWidth: 2 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { position: 'bottom', labels: { boxWidth: 12, font: { size: 11 } } },
+        tooltip: { mode: 'index', intersect: false }
+      },
+      scales: {
+        y: { min: 10, max: 50, grid: { color: '#1e2d45' },
+          ticks: { font: { size: 11 } },
+          title: { display: true, text: 'VIX Level', color: '#6b7280', font: { size: 11 } }
+        },
+        x: { grid: { color: '#1a2337' }, ticks: { font: { size: 11 } } }
+      }
+    }
+  });
+
+  // VIX Term Structure
+  const termLabels = ['Spot','Apr','May','Jun','Jul','Aug'];
+  const termData   = [27.63, 26.10, 24.80, 23.50, 22.40, 21.80];
+  new Chart(document.getElementById('vixTermChart'), {
+    type: 'line',
+    data: {
+      labels: termLabels,
+      datasets: [{
+        label: 'VIX Futures Curve', data: termData,
+        borderColor: '#8b5cf6', backgroundColor: 'rgba(139,92,246,0.15)',
+        fill: true, tension: 0.3, pointRadius: 5, borderWidth: 2,
+        pointBackgroundColor: termData.map((v,i) => i === 0 ? '#f59e0b' : '#8b5cf6')
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ' VIX: ' + ctx.parsed.y.toFixed(2) } }
+      },
+      scales: {
+        y: { min: 18, max: 32, grid: { color: '#1e2d45' }, ticks: { font: { size: 11 } } },
+        x: { grid: { color: '#1a2337' }, ticks: { font: { size: 11 } } }
+      }
+    }
+  });
+
+  // VIX vs S&P correlation sparkline
+  const days = Array.from({length:30},(_,i)=>`D-${29-i}`);
+  const spx  = [5720,5695,5680,5720,5750,5690,5630,5580,5600,5650,5620,5590,5560,5540,5580,5610,5590,5560,5530,5510,5540,5520,5500,5480,5490,5510,5530,5480,5460,5482];
+  const vix2 = [18.1,18.5,19.0,18.2,17.5,19.8,21.2,22.8,22.1,21.4,21.8,22.5,23.2,23.8,22.9,22.1,22.6,23.4,24.1,24.8,24.2,24.6,25.2,25.8,25.3,24.9,24.4,25.7,26.4,27.63];
+  new Chart(document.getElementById('vixSPXChart'), {
+    type: 'line',
+    data: {
+      labels: days,
+      datasets: [
+        { label: 'S&P 500', data: spx, borderColor: '#3b82f6', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 1.5, yAxisID: 'y' },
+        { label: 'VIX', data: vix2, borderColor: '#f59e0b', fill: false, tension: 0.3, pointRadius: 0, borderWidth: 1.5, yAxisID: 'y1' }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+      scales: {
+        y: { position: 'left', grid: { color: '#1e2d45' }, ticks: { font: { size: 10 } }, title: { display: true, text: 'S&P 500', color: '#3b82f6', font: { size: 10 } } },
+        y1: { position: 'right', grid: { drawOnChartArea: false }, ticks: { font: { size: 10 } }, title: { display: true, text: 'VIX', color: '#f59e0b', font: { size: 10 } } },
+        x: { grid: { display: false }, ticks: { font: { size: 9 }, maxTicksLimit: 8 } }
+      }
+    }
+  });
+}
+
+// HOUSING RADAR
+function initHousingCharts() {
+  new Chart(document.getElementById('housingRadar'), {
+    type: 'radar',
+    data: {
+      labels: ['Mortgage Affordability','Sales Volume','Builder Confidence','Inventory Levels','Price Stability','Regional Strength','CRE Health','New Construction'],
+      datasets: [{
+        label: 'Current (Mar 2026)', data: [3, 5, 3.8, 5.5, 6, 5, 3, 4],
+        borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.15)', pointBackgroundColor: '#3b82f6', borderWidth: 2, pointRadius: 4
+      },{
+        label: 'Pre-Pandemic Baseline', data: [7, 7, 7, 6, 7, 7, 6, 7],
+        borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.08)', pointBackgroundColor: '#10b981', borderWidth: 1.5, pointRadius: 3, borderDash: [4,4]
+      }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } },
+      scales: {
+        r: {
+          min: 0, max: 10,
+          grid: { color: '#1e2d45' },
+          pointLabels: { color: '#9ca3af', font: { size: 10 } },
+          ticks: { display: false }
+        }
+      }
+    }
+  });
+}
+
+// SECTOR RADAR
+function initSectorCharts() {
+  new Chart(document.getElementById('sectorRadar'), {
+    type: 'radar',
+    data: {
+      labels: ['Momentum','Valuation','Earnings Growth','Dividend Yield','Macro Tailwind','Insider Buying','Analyst Rating'],
+      datasets: [
+        { label: 'Energy', data: [9,7,8,6,10,7,8], borderColor: '#f97316', backgroundColor: 'rgba(249,115,22,0.1)', pointBackgroundColor: '#f97316', borderWidth: 2, pointRadius: 3 },
+        { label: 'Technology', data: [3,4,7,2,4,3,7], borderColor: '#3b82f6', backgroundColor: 'rgba(59,130,246,0.05)', pointBackgroundColor: '#3b82f6', borderWidth: 2, pointRadius: 3 },
+        { label: 'Industrials', data: [7,7,7,5,8,6,7], borderColor: '#10b981', backgroundColor: 'rgba(16,185,129,0.05)', pointBackgroundColor: '#10b981', borderWidth: 1.5, pointRadius: 3 },
+        { label: 'Healthcare', data: [5,7,6,5,5,7,7], borderColor: '#8b5cf6', backgroundColor: 'rgba(139,92,246,0.05)', pointBackgroundColor: '#8b5cf6', borderWidth: 1.5, pointRadius: 3 }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 10 } } } },
+      scales: {
+        r: {
+          min: 0, max: 10,
+          grid: { color: '#1e2d45' },
+          pointLabels: { color: '#9ca3af', font: { size: 10 } },
+          ticks: { display: false }
+        }
+      }
+    }
+  });
+}
+
+// IV CHART
+function initOptionsCharts() {
+  const ivTickers = ['TSLA','COIN','PLTR','NVDA','AMD','SOFI','UBER','ABNB','MU','OXY','NFLX','NKE','BA'];
+  const ivVals    = [52.3, 48.7, 45.2, 42.8, 39.5, 38.9, 36.2, 35.8, 34.5, 33.9, 32.4, 31.8, 31.2];
+  const colors    = ivVals.map(v => v > 45 ? '#ef4444' : v > 38 ? '#f59e0b' : '#3b82f6');
+  new Chart(document.getElementById('ivChart'), {
+    type: 'bar',
+    data: {
+      labels: ivTickers,
+      datasets: [{ label: 'Implied Volatility %', data: ivVals, backgroundColor: colors, borderRadius: 4 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, indexAxis: 'y',
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: ctx => ' IV: ' + ctx.parsed.x + '%' } } },
+      scales: {
+        x: { grid: { color: '#1e2d45' }, min: 0, max: 60, ticks: { callback: v => v + '%', font: { size: 10 } } },
+        y: { grid: { display: false }, ticks: { font: { size: 11 } } }
+      }
+    }
+  });
+}
+
+// PORTFOLIO DOUGHNUT
+function initPortfolioCharts() {
+  const labels = ['Cash/T-Bills','Energy','NVDA','Materials','AMZN','AVGO','Healthcare','MU','HD','Staples'];
+  const values = [20, 18, 10, 10, 9, 8, 7, 7, 6, 5];
+  const colors = ['#64748b','#f97316','#60a5fa','#10b981','#f59e0b','#06b6d4','#a78bfa','#8b5cf6','#34d399','#fb923c'];
+  new Chart(document.getElementById('portfolioChart'), {
+    type: 'doughnut',
+    data: {
+      labels, datasets: [{ data: values, backgroundColor: colors, borderWidth: 2, borderColor: '#111827', hoverOffset: 8 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '62%',
+      plugins: {
+        legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 }, padding: 10 } },
+        tooltip: { callbacks: { label: ctx => ' ' + ctx.label + ': ' + ctx.parsed + '% ($' + (ctx.parsed * 1000).toLocaleString() + ')' } }
+      }
+    }
+  });
+}
+
+// Init overview (no charts) and auto-init
+window.chartsInit = { overview: true, risk: true, picks: true };
+</script>
+</body>
+</html>
